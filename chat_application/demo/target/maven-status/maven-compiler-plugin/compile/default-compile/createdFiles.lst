@@ -1,0 +1,6 @@
+com\chatapp\controller\ChatController.class
+com\chatapp\controller\ViewController.class
+com\chatapp\model\chatMessage.class
+com\chatapp\repository\chatRepository.class
+com\chatapp\ChatappApplication.class
+com\chatapp\config\WebSocketConfig.class

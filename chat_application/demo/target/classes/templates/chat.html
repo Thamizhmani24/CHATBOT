@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Real-Time Chat</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #1f4037, #99f2c8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        .chat-container {
+            width: 500px;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            padding: 20px;
+        }
+
+        h2 {
+            text-align: center;
+            margin-bottom: 15px;
+        }
+
+        #status {
+            margin-bottom: 10px;
+            font-size: 13px;
+            color: #345;
+        }
+
+        #messages {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 6px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 8px;
+            border-radius: 6px;
+            border: none;
+            background: #1f4037;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            margin-bottom: 8px;
+        }
+
+        button:hover {
+            background: #16322c;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .system {
+            color: gray;
+            font-style: italic;
+        }
+
+        .username {
+            font-weight: bold;
+            color: #1f4037;
+        }
+    </style>
+</head>
+<body>
+<div class="chat-container">
+    <h2>Chat Application</h2>
+
+    <input id="username" placeholder="Enter Username"/>
+
+    <select id="room">
+        <option value="general">General</option>
+        <option value="java">Java</option>
+        <option value="project">Project</option>
+    </select>
+
+    <button id="joinBtn" onclick="connect()">Join Room</button>
+    <div id="status">Not connected</div>
+
+    <div id="messages"></div>
+
+    <input id="messageInput" placeholder="Type message..." disabled/>
+    <button id="sendBtn" onclick="sendMessage()" disabled>Send</button>
+</div>
+
+<script>
+    let stompClient = null;
+    let username = "";
+    let room = "";
+    let isConnected = false;
+
+    function setConnected(connected) {
+        isConnected = connected;
+
+        document.getElementById("messageInput").disabled = !connected;
+        document.getElementById("sendBtn").disabled = !connected;
+        document.getElementById("joinBtn").disabled = connected;
+        document.getElementById("username").disabled = connected;
+        document.getElementById("room").disabled = connected;
+
+        document.getElementById("status").innerText =
+            connected ? "Connected to room: " + room : "Not connected";
+    }
+
+    function connect() {
+
+        username = document.getElementById("username").value.trim();
+        room = document.getElementById("room").value;
+
+        if (!username) {
+            alert("Please enter username");
+            return;
+        }
+
+        document.getElementById("status").innerText = "Connecting...";
+
+        const socket = new SockJS("/chat");
+        stompClient = Stomp.over(socket);
+        stompClient.debug = null;
+
+        stompClient.connect({}, function () {
+
+            setConnected(true);
+
+            stompClient.subscribe("/topic/room/" + room, function (message) {
+                showMessage(JSON.parse(message.body));
+            });
+
+            // Send JOIN message
+            stompClient.send("/app/sendMessage", {}, JSON.stringify({
+                username: username,
+                content: "",
+                room: room,
+                type: "JOIN"
+            }));
+
+        }, function (error) {
+            setConnected(false);
+            stompClient = null;
+            document.getElementById("status").innerText = "Connection failed";
+            alert("Unable to join room. Error: " + error);
+        });
+    }
+
+    function sendMessage() {
+
+        const content = document.getElementById("messageInput").value.trim();
+
+        if (!isConnected) {
+            alert("Join a room first.");
+            return;
+        }
+
+        if (!content) return;
+
+        stompClient.send("/app/sendMessage", {}, JSON.stringify({
+            username: username,
+            content: content,
+            room: room,
+            type: "CHAT"
+        }));
+
+        document.getElementById("messageInput").value = "";
+    }
+
+    function showMessage(message) {
+
+        const messages = document.getElementById("messages");
+
+        if (message.type === "JOIN") {
+            messages.innerHTML +=
+                "<p class='system'>" + message.username + " joined the room</p>";
+        }
+        else if (message.type === "LEAVE") {
+            messages.innerHTML +=
+                "<p class='system'>" + message.username + " left the room</p>";
+        }
+        else {
+            messages.innerHTML +=
+                "<p><span class='username'>" +
+                message.username +
+                ":</span> " +
+                message.content +
+                "</p>";
+        }
+
+        messages.scrollTop = messages.scrollHeight;
+    }
+</script>
+</body>
+</html>
